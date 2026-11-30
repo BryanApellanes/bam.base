@@ -60,5 +60,20 @@ namespace Bam.Logging
         public string[] MessageVariableValues { get; set; } = null!;
 
         public string StackTrace { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets the id of the process that wrote the entry; 0 when not known (bam.base#34).
+        /// </summary>
+        public int ProcessId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the managed thread id of the thread that wrote the entry; 0 when not known (bam.base#34).
+        /// </summary>
+        public int ThreadId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the version of the application that wrote the entry; null when not known (bam.base#34).
+        /// </summary>
+        public string? ApplicationVersion { get; set; }
     }
 }

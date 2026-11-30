@@ -344,7 +344,6 @@ namespace Bam.Logging
         public virtual bool IsNull { get { return false; } }
 
         static readonly string CachedMachineName = Environment.MachineName;
-
         string appName = null!;
         long appNameRetryAt;
         /// <summary>
@@ -630,7 +629,10 @@ namespace Bam.Logging
                 EventID = GetEventId(applicationName, messageSignature),
                 Time = DateTime.UtcNow,
                 Category = category,
-                Computer = CachedMachineName
+                Computer = CachedMachineName,
+                ProcessId = Environment.ProcessId,
+                ThreadId = Environment.CurrentManagedThreadId,
+                ApplicationVersion = ProcessInfo.ApplicationVersion
             };
             if (messageVariableValues.Length > 0)
             {
