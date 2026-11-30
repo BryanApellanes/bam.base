@@ -344,11 +344,6 @@ namespace Bam.Logging
         public virtual bool IsNull { get { return false; } }
 
         static readonly string CachedMachineName = Environment.MachineName;
-
-        // The entry assembly's version, read once: it can't change while the process runs. Null when there is no entry
-        // assembly (some hosts and test runners) or it carries no version.
-        static readonly string? CachedApplicationVersion = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString();
-
         string appName = null!;
         long appNameRetryAt;
         /// <summary>
@@ -637,7 +632,7 @@ namespace Bam.Logging
                 Computer = CachedMachineName,
                 ProcessId = Environment.ProcessId,
                 ThreadId = Environment.CurrentManagedThreadId,
-                ApplicationVersion = CachedApplicationVersion
+                ApplicationVersion = ProcessInfo.ApplicationVersion
             };
             if (messageVariableValues.Length > 0)
             {

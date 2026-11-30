@@ -35,7 +35,8 @@ public class LogEventStructuredFieldsShould : UnitTestMenuContainer
                 thread.Join();
                 LogEvent? logged = logger.WaitFor(entry => entry.MessageSignature == "structured fields");
                 logger.StopLoggingThread();
-                string? expectedVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString();
+                // Read independently of ProcessInfo, so a wrong source in the code under test can't match itself.
+                string? expectedVersion = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
                 return new FieldsOutcome(logged?.ProcessId ?? -1, logged?.ThreadId ?? -1, loggingThreadId,
                     logged?.ApplicationVersion, expectedVersion, logged?.Message ?? string.Empty);
             })
@@ -44,7 +45,8 @@ public class LogEventStructuredFieldsShould : UnitTestMenuContainer
             {
                 because.ItsTrue("the process id is this process's", outcome.ProcessId == Environment.ProcessId);
                 because.ItsTrue("the thread id is the logging thread's, not the commit thread's", outcome.ThreadId == outcome.LoggingThreadId && outcome.ThreadId != 0);
-                because.ItsTrue("the version is the entry assembly's", outcome.Version == outcome.ExpectedVersion);
+                because.ItsTrue("the runner's entry assembly has an informational version, so the check below isn't null == null", !string.IsNullOrWhiteSpace(outcome.ExpectedVersion));
+                because.ItsTrue("the version is the entry assembly's informational version", outcome.Version == outcome.ExpectedVersion);
                 because.ItsTrue("the message still carries the PID text", outcome.Message.Contains($"PID={Environment.ProcessId}", StringComparison.Ordinal));
             })
             .SoBeHappy()
@@ -84,6 +86,45 @@ public class LogEventStructuredFieldsShould : UnitTestMenuContainer
             .SoBeHappy()
             .UnlessItFailed();
     }
+
+    [UnitTest]
+    public void PreferTheInformationalVersionOverTheAssemblyVersion()
+    {
+        When.A<LogEventStructuredFieldsShould>("reads the version of assemblies with and without an informational version",
+            () => this,
+            _ =>
+            {
+                Assembly stamped = DynamicAssembly("Stamped", new Version(1, 0, 0, 0), "2.3.4+abc123");
+                Assembly bare = DynamicAssembly("Bare", new Version(5, 6, 7, 8), null);
+                Assembly blank = DynamicAssembly("Blank", new Version(9, 0, 0, 0), " ");
+                return new VersionOutcome(ProcessInfo.GetApplicationVersion(stamped), ProcessInfo.GetApplicationVersion(bare),
+                    ProcessInfo.GetApplicationVersion(blank), ProcessInfo.GetApplicationVersion(null));
+            })
+            .TheTest
+            .ShouldPass<VersionOutcome>((because, outcome) =>
+            {
+                because.ItsTrue("an informational version wins over a 1.0.0.0 assembly version", outcome.Stamped == "2.3.4+abc123");
+                because.ItsTrue("without one, the assembly version is used", outcome.Bare == "5.6.7.8");
+                because.ItsTrue("a blank one falls back to the assembly version", outcome.Blank == "9.0.0.0");
+                because.ItsTrue("no assembly gives no version", outcome.None is null);
+            })
+            .SoBeHappy()
+            .UnlessItFailed();
+    }
+
+    private static Assembly DynamicAssembly(string name, Version version, string? informationalVersion)
+    {
+        System.Reflection.Emit.AssemblyBuilder builder = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName(name) { Version = version }, System.Reflection.Emit.AssemblyBuilderAccess.Run);
+        if (informationalVersion is not null)
+        {
+            ConstructorInfo constructor = typeof(AssemblyInformationalVersionAttribute).GetConstructor(new[] { typeof(string) })!;
+            builder.SetCustomAttribute(new System.Reflection.Emit.CustomAttributeBuilder(constructor, new object[] { informationalVersion }));
+        }
+        return builder;
+    }
+
+    private sealed record VersionOutcome(string? Stamped, string? Bare, string? Blank, string? None);
 
     private sealed record FieldsOutcome(int ProcessId, int ThreadId, int LoggingThreadId, string? Version, string? ExpectedVersion, string Message);
 

@@ -82,8 +82,8 @@ namespace Bam.Logging
         public int ThreadId { get; set; }
 
         /// <summary>
-        /// Gets or sets the version of the application that raised the event, from its entry assembly; null when not
-        /// known (bam.base#34).
+        /// Gets or sets the version of the application that raised the event (<see cref="ProcessInfo.ApplicationVersion"/>:
+        /// the entry assembly's informational version, else its assembly version); null when not known (bam.base#34).
         /// </summary>
         public string? ApplicationVersion { get; set; }
     }
