@@ -69,5 +69,22 @@ namespace Bam.Logging
         public string?[] MessageVariableValues { get; set; } = null!;
 
         public string StackTrace { get; set; } = null!;
+
+        /// <summary>
+        /// Gets or sets the id of the process that raised the event; 0 when not known (bam.base#34).
+        /// <see cref="Message"/> still carries it as text, so existing readers are unaffected.
+        /// </summary>
+        public int ProcessId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the managed thread id of the thread that raised the event; 0 when not known (bam.base#34).
+        /// </summary>
+        public int ThreadId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the version of the application that raised the event, from its entry assembly; null when not
+        /// known (bam.base#34).
+        /// </summary>
+        public string? ApplicationVersion { get; set; }
     }
 }
