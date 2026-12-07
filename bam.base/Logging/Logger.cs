@@ -19,10 +19,7 @@ namespace Bam.Logging
         readonly AutoResetEvent _waitForEnqueueLogEvent;
 
         readonly List<string> requiredProperties;
-        /// <summary>
-        /// Initializes a new instance of the <see cref="Logger"/> class, setting up the event queue,
-        /// default verbosity to Information, and starting the background logging thread.
-        /// </summary>
+
         static Logger()
         {
             // AppDomain.DomainUnload never fires on .NET Core / .NET 5+, so a logger that was never stopped lost its
@@ -30,6 +27,10 @@ namespace Bam.Logging
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => FlushRunningLoggers();
         }
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Logger"/> class, setting up the event queue,
+        /// default verbosity to Information, and starting the background logging thread.
+        /// </summary>
         public Logger()
         {
             _logEventQueue = new ConcurrentQueue<LogEvent>();
@@ -50,10 +51,32 @@ namespace Bam.Logging
         static readonly HashSet<Logger> _running = new HashSet<Logger>(ReferenceEqualityComparer.Instance);
 
         /// <summary>
-        /// How long <see cref="OnProcessExit"/> waits for this logger's queue to drain when the process exits before
-        /// it stops the commit thread and lets the rest go. Default 5 seconds.
+        /// The longest <see cref="ProcessExitFlushTimeout"/> allowed: 60 seconds. A process exit waits for the
+        /// slowest logger, so an unbounded value could hold a shutting-down process indefinitely.
         /// </summary>
-        public TimeSpan ProcessExitFlushTimeout { get; set; } = TimeSpan.FromSeconds(5);
+        public static readonly TimeSpan MaxProcessExitFlushTimeout = TimeSpan.FromSeconds(60);
+
+        TimeSpan _processExitFlushTimeout = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// How long <see cref="OnProcessExit"/> waits for this logger's queue to drain when the process exits before
+        /// it stops the commit thread and lets the rest go. Default 5 seconds; zero skips the wait. Events logged
+        /// after the flush starts, or still queued when it times out, are lost.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than <see cref="MaxProcessExitFlushTimeout"/>.</exception>
+        public TimeSpan ProcessExitFlushTimeout
+        {
+            get => _processExitFlushTimeout;
+            set
+            {
+                if (value < TimeSpan.Zero || value > MaxProcessExitFlushTimeout)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value,
+                        $"{nameof(ProcessExitFlushTimeout)} must be between zero and {MaxProcessExitFlushTimeout.TotalSeconds} seconds.");
+                }
+                _processExitFlushTimeout = value;
+            }
+        }
 
         /// <summary>
         /// Called once when the process exits, for each logger whose commit thread is still running (bam.base#67).
@@ -69,36 +92,30 @@ namespace Bam.Logging
         }
 
         /// <summary>
-        /// The number of loggers whose commit thread is running, which are the ones a process exit flushes. A
-        /// stopped logger is not held here, so the exit hook never keeps it alive.
-        /// </summary>
-        internal static int RunningLoggerCount
-        {
-            get
-            {
-                lock (_runningLock)
-                {
-                    return _running.Count;
-                }
-            }
-        }
-
-        /// <summary>
         /// Flushes every running logger through <see cref="FlushAtExit"/>. Runs on
         /// <see cref="AppDomain.ProcessExit"/>; tests call <see cref="FlushAtExit"/> with their own loggers instead.
         /// </summary>
         internal static void FlushRunningLoggers()
         {
-            Logger[] loggers;
-            lock (_runningLock)
+            try
             {
-                loggers = _running.ToArray();
+                Logger[] loggers;
+                lock (_runningLock)
+                {
+                    loggers = _running.ToArray();
+                }
+                FlushAtExit(loggers);
             }
-            FlushAtExit(loggers);
+            catch (Exception ex)
+            {
+                // Nothing may escape a ProcessExit handler; the process is ending either way.
+                Trace.WriteLine($"Exception flushing loggers at process exit: {ex.Message}");
+            }
         }
 
         /// <summary>
-        /// Gets whether a process exit would flush this logger: its commit thread is running.
+        /// Gets whether a process exit would flush this logger: its commit thread is running. A stopped logger is
+        /// not held by the exit hook, so the hook never keeps it alive.
         /// </summary>
         internal bool FlushesAtExit
         {

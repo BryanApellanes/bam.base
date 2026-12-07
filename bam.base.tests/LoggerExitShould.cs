@@ -41,11 +41,19 @@ public class LoggerExitShould : UnitTestMenuContainer
                     };
                     start.Environment[ProbeVariable] = file;
                     using Process child = Process.Start(start)!;
-                    child.StandardOutput.ReadToEnd();
-                    child.StandardError.ReadToEnd();
+                    // Read both streams asynchronously so the 60-second bound below actually bounds the wait.
+                    Task<string> output = child.StandardOutput.ReadToEndAsync();
+                    Task<string> errors = child.StandardError.ReadToEndAsync();
                     bool exited = child.WaitForExit(60000);
+                    if (!exited)
+                    {
+                        child.Kill(entireProcessTree: true);
+                        child.WaitForExit(5000);
+                    }
+                    Task.WaitAll(new Task[] { output, errors }, 5000);
+                    string stderr = errors.IsCompletedSuccessfully ? errors.Result.Trim() : string.Empty;
                     int lines = File.Exists(file) ? File.ReadAllLines(file).Length : 0;
-                    return new ChildOutcome(exited, exited ? child.ExitCode : -1, lines);
+                    return new ChildOutcome(exited, exited ? child.ExitCode : -1, lines, stderr);
                 }
                 finally
                 {
@@ -58,7 +66,7 @@ public class LoggerExitShould : UnitTestMenuContainer
             .TheTest
             .ShouldPass<ChildOutcome>((because, outcome) =>
             {
-                because.ItsTrue($"the child exits by itself, with code 0 ({outcome.ExitCode})", outcome.Exited && outcome.ExitCode == 0);
+                because.ItsTrue($"the child exits by itself within 60 seconds, with code 0 ({outcome.ExitCode}; stderr: {outcome.Errors})", outcome.Exited && outcome.ExitCode == 0);
                 because.ItsTrue($"all {ProbeEvents} events reached the file ({outcome.Lines})", outcome.Lines == ProbeEvents);
             })
             .SoBeHappy()
@@ -137,6 +145,50 @@ public class LoggerExitShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void KeepTheExitTimeoutBetweenZeroAndTheMaximum()
+    {
+        After.Setup(reg => reg.Set(new LoggerDrainShould.SlowLogger(0)))
+        .When<LoggerDrainShould.SlowLogger>("sets the exit timeout to -1 ms, the maximum plus 1 ms, the maximum, and zero", (logger, reg) =>
+        {
+            try
+            {
+                return new TimeoutRangeOutcome(
+                    SetTimeout(logger, TimeSpan.FromMilliseconds(-1)),
+                    SetTimeout(logger, Logger.MaxProcessExitFlushTimeout + TimeSpan.FromMilliseconds(1)),
+                    SetTimeout(logger, Logger.MaxProcessExitFlushTimeout),
+                    SetTimeout(logger, TimeSpan.Zero));
+            }
+            finally
+            {
+                logger.StopLoggingThread();
+            }
+        })
+        .TheTest
+        .ShouldPass<TimeoutRangeOutcome>((because, outcome) =>
+        {
+            because.ItsTrue($"a negative timeout is refused ({outcome.Negative})", outcome.Negative == nameof(ArgumentOutOfRangeException));
+            because.ItsTrue($"so is one over the maximum ({outcome.OverMax})", outcome.OverMax == nameof(ArgumentOutOfRangeException));
+            because.ItsTrue($"the maximum is accepted ({outcome.AtMax})", outcome.AtMax == "set");
+            because.ItsTrue($"so is zero ({outcome.Zero})", outcome.Zero == "set");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    private static string SetTimeout(Logger logger, TimeSpan timeout)
+    {
+        try
+        {
+            logger.ProcessExitFlushTimeout = timeout;
+            return logger.ProcessExitFlushTimeout == timeout ? "set" : "not kept";
+        }
+        catch (Exception ex)
+        {
+            return ex.GetType().Name;
+        }
+    }
+
     /// <summary>
     /// Run by the child process of <see cref="CommitTheQueueWhenTheProcessExits"/>: logs <see cref="ProbeEvents"/>
     /// events to a file sink that takes 100 ms per event, then returns without stopping or draining the logger.
@@ -172,7 +224,9 @@ public class LoggerExitShould : UnitTestMenuContainer
         }
     }
 
-    private sealed record ChildOutcome(bool Exited, int ExitCode, int Lines);
+    private sealed record ChildOutcome(bool Exited, int ExitCode, int Lines, string Errors);
+
+    private sealed record TimeoutRangeOutcome(string Negative, string OverMax, string AtMax, string Zero);
 
     private sealed record FlushOutcome(bool HeldBefore, int Committed, bool HeldAfter);
 
