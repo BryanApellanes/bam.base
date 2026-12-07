@@ -44,4 +44,28 @@ public class TextColumnAttributeShould : UnitTestMenuContainer
         .SoBeHappy()
         .UnlessItFailed();
     }
+
+    [UnitTest]
+    public void RefuseANegativeMaxLength()
+    {
+        When.A<TextColumnAttribute>("sets a maximum length of -1",
+            new TextColumnAttribute(),
+            (attribute) =>
+            {
+                try
+                {
+                    attribute.MaxLength = -1;
+                    return string.Empty;
+                }
+                catch (ArgumentOutOfRangeException ex)
+                {
+                    return ex.ParamName ?? "(no parameter name)";
+                }
+            })
+        .TheTest
+        .ShouldPass<string>((because, parameter) =>
+            because.ItsTrue($"it refuses, naming MaxLength ({parameter})", parameter == "MaxLength"))
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
 }
