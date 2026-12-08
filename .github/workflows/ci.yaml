@@ -42,6 +42,18 @@ jobs:
           dotnet build bam.base/bam.base.tests/bam.base.tests.csproj -c Debug
           dotnet build bam.base/bam.base.transformers.tests/bam.base.transformers.tests.csproj -c Debug
 
+      - name: bam.base carries no Roslyn
+        # bam.base#64: runtime compilation lives in bam.base.compilation so apps built on bam.base don't ship the
+        # compilers. The reflection test in bam.base.tests sees only assemblies bam.base uses; this sees the package
+        # graph, so an unused or transitive Microsoft.CodeAnalysis reference fails here too.
+        run: |
+          graph=$(dotnet list bam.base/bam.base/bam.base.csproj package --include-transitive)
+          echo "$graph"
+          if echo "$graph" | grep -q 'Microsoft\.CodeAnalysis'; then
+            echo "::error::bam.base's package graph includes Microsoft.CodeAnalysis; keep Roslyn in bam.base.compilation (bam.base#64)."
+            exit 1
+          fi
+
       - name: Unit tests
         # bam.test exits 0 even when tests fail (BryanApellanes/bam.test#5), so the summary line decides: at least one
         # test passed and none failed. A missing summary, or one with no passes, fails the job too.
