@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\bam.shell\bam.shell\bam.shell.csproj" />
     <ProjectReference Include="..\..\bam.test\bam.test\bam.test.csproj" />
     <ProjectReference Include="..\bam.base\bam.base.csproj" />
+    <ProjectReference Include="..\bam.base.compilation\bam.base.compilation.csproj" />
     <ProjectReference Include="..\bam.base.extensions\bam.base.extensions.csproj" />
   </ItemGroup>
 
