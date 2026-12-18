@@ -1,18 +1,21 @@
 namespace Bam.Data
 {
     /// <summary>
-    /// Declares a vector (embedding) column of a fixed dimension. Sets <see cref="ColumnAttribute.DbDataType"/>
-    /// to <c>vector</c> and mirrors <see cref="Dimensions"/> into <see cref="ColumnAttribute.MaxLength"/>,
-    /// which the schema writer renders as the type's parameter (e.g. <c>vector(1536)</c>).
-    /// <see cref="Dimensions"/> is the authoritative, typed surface; <c>MaxLength</c> is an implementation
-    /// detail of DDL rendering. Vector columns allow null by default because approximate vector indexes
-    /// (e.g. pgvector's ivfflat) skip null vectors rather than failing on them.
-    /// Currently supported by the PostgreSQL (pgvector) provider only; other providers fail fast at DDL time.
+    /// Declares a vector (embedding) column. Sets <see cref="ColumnAttribute.DbDataType"/> to <c>vector</c>. Vector
+    /// columns allow null by default because approximate vector indexes (e.g. pgvector's ivfflat) skip null vectors
+    /// rather than failing on them. <see cref="Dimensions"/> is the authoritative, typed surface;
+    /// <see cref="ColumnAttribute.MaxLength"/> is an implementation detail of DDL rendering.
     /// <para>
-    /// The parameterless form declares an <em>open-width</em> column (<see cref="Dimensions"/> is 0): every value in a
-    /// database must have the same width, but that width is set by the database, not the code, so embeddings from
-    /// whatever model a host runs fit (bam.data#6). <see cref="ColumnAttribute.MaxLength"/> is then empty, and the
-    /// column renders as a bare <c>vector</c>.
+    /// <b>Fixed width</b>, <c>[VectorColumn(1536)]</c>: <see cref="Dimensions"/> is mirrored into <c>MaxLength</c>, which
+    /// the schema writer renders as the type's parameter (<c>vector(1536)</c>). Supported by the PostgreSQL (pgvector)
+    /// provider; other providers fail fast at DDL time.
+    /// </para>
+    /// <para>
+    /// <b>Open width</b>, <c>[VectorColumn]</c>: <see cref="Dimensions"/> is 0, <see cref="IsOpenWidth"/> is true and
+    /// <c>MaxLength</c> is empty. Every value in a database must still have one width, but the database sets it, not the
+    /// code, so embeddings from whatever model a host runs fit (bam.data#6). <b>No provider renders an open width yet:</b>
+    /// SQLite support lands with bam.data#6, and PostgreSQL's (a bare <c>vector</c>) with bam.data#108. Code that
+    /// validates a value's width must check <see cref="IsOpenWidth"/> before comparing against <see cref="Dimensions"/>.
     /// </para>
     /// </summary>
     public class VectorColumnAttribute : ColumnAttribute
