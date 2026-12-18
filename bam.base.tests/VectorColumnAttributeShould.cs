@@ -31,6 +31,27 @@ public class VectorColumnAttributeShould : UnitTestMenuContainer
     }
 
     [UnitTest]
+    public void DeclareAnOpenWidthColumnWithNoDimension()
+    {
+        When.A<VectorColumnAttribute>("declares a vector column with no width",
+            new VectorColumnAttribute { Name = "Embedding" },
+            (attribute) => attribute)
+        .TheTest
+        .ShouldPass<VectorColumnAttribute>((because, attribute) =>
+        {
+            because.ItsTrue("DbDataType is vector", attribute.DbDataType == "vector");
+            because.ItsTrue($"Dimensions is 0 ({attribute.Dimensions})", attribute.Dimensions == 0);
+            because.ItsTrue("it reports an open width", attribute.IsOpenWidth);
+            because.ItsTrue($"MaxLength is empty ('{attribute.MaxLength}')", attribute.MaxLength == string.Empty);
+            because.ItsTrue($"so it renders as a bare vector ({attribute})", attribute.ToString() == "\"Embedding\" vector");
+            because.ItsTrue("and allows null", attribute.AllowNull);
+            because.ItsTrue("a fixed-width column is not open", !new VectorColumnAttribute(768).IsOpenWidth);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
     public void RejectNonPositiveDimensions()
     {
         When.A<int>("rejects a non-positive dimension",
