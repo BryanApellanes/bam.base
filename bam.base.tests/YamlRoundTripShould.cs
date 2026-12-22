@@ -5,8 +5,10 @@ using YamlDotNet.Serialization;
 namespace Bam.Tests;
 
 /// <summary>
-/// bam.base's YAML helpers write and read the same text across YamlDotNet versions (bam.base#76: 16.3.0 to 18.1.2 for
-/// GHSA-r5w3-c3gf-w53h). The expected text was captured on 16.3.0, so a version that writes or reads differently fails here.
+/// Pins what bam.base's YAML helpers write and read (bam.base#76: YamlDotNet 16.3.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h).
+/// The expected text for the sample object and settings file was captured on 16.3.0 and is unchanged on 18.1.2. Not every
+/// value is: 18.1.2 quotes strings such as "null" and "~" (16.3.0 read them back as null), and refuses deeply nested input
+/// instead of overflowing the stack. Both are pinned here, on 18.1.2.
 /// </summary>
 [UnitTestMenu("Yaml round trip should")]
 public class YamlRoundTripShould : UnitTestMenuContainer
@@ -125,6 +127,49 @@ public class YamlRoundTripShould : UnitTestMenuContainer
                 && outcome.Read["Quoted"] == "it's: \"quoted\" # not a comment"
                 && outcome.Read["Number"] == "007"
                 && outcome.Read["Multiline"] == "one\ntwo");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void KeepAStringThatLooksLikeNull()
+    {
+        When.A<Dictionary<string, string>>("writes strings that YAML could read as null, and reads them back",
+            () => new Dictionary<string, string> { ["Word"] = "null", ["Capital"] = "Null", ["Tilde"] = "~" },
+            (settings) => settings.ToYaml().FromYaml<Dictionary<string, string>>())
+        .TheTest
+        .ShouldPass<Dictionary<string, string>>((because, read) =>
+        {
+            because.ItsTrue("each comes back as the same string, not null", read["Word"] == "null" && read["Capital"] == "Null" && read["Tilde"] == "~");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void RefuseDeeplyNestedYamlWithoutCrashing()
+    {
+        // 16.3.0 recursed without limit and overflowed the stack on input like this, which ends the process
+        // (GHSA-r5w3-c3gf-w53h); 18.1.2 stops at its recursion limit with an exception the caller can handle.
+        When.A<string>("reads YAML nested 5,000 levels deep",
+            () => string.Concat(Enumerable.Repeat("[", 5000)) + string.Concat(Enumerable.Repeat("]", 5000)),
+            (yaml) =>
+            {
+                try
+                {
+                    yaml.FromYaml<object>();
+                    return "read";
+                }
+                catch (Exception refused)
+                {
+                    return refused.GetType().Name;
+                }
+            })
+        .TheTest
+        .ShouldPass<string>((because, outcome) =>
+        {
+            because.ItsTrue($"the read is refused with an exception, not read and not a crash ({outcome})", outcome != "read");
         })
         .SoBeHappy()
         .UnlessItFailed();
