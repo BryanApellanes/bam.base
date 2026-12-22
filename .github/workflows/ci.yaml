@@ -73,3 +73,21 @@ jobs:
             fi
           done
           exit $status
+
+      - name: Assembly versions survive a consumer's -p:Version
+        # bam.base#82: a consumer that builds bam.base through a ProjectReference with -p:Version (bam.maui's pack does)
+        # must not restamp bam.base.dll. Rebuild the tests that way into their own folder and run AssemblyVersionShould,
+        # which compares each assembly with the PackageVersion it embeds.
+        env:
+          BAM_ARG_STYLE: Posix
+        run: |
+          out="$RUNNER_TEMP/consumer-version"
+          dotnet build bam.base/bam.base.tests/bam.base.tests.csproj -c Debug -p:Version=9.9.9 -p:OutputPath="$out/"
+          log="$RUNNER_TEMP/consumer-version.log"
+          (cd "$out" && dotnet bam.base.tests.dll --ut) > "$log" 2>&1 || true
+          summary=$(grep -o 'Test Summary: [0-9]* passed, [0-9]* failed, [0-9]* skipped' "$log" | tail -1)
+          echo "with -p:Version=9.9.9: ${summary:-no summary}"
+          if [ -z "$summary" ] || ! echo "$summary" | grep -qE ': [1-9][0-9]* passed, 0 failed'; then
+            grep -B3 -A6 'FAILED$' "$log" | grep -v '^\[Time' || tail -50 "$log"
+            exit 1
+          fi

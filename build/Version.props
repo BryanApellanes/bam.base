@@ -1,0 +1,22 @@
+<Project>
+  <!--
+    Stamps the assembly with its package version (bam.base#82). Import it at the END of a project file, after
+    PackageVersion is set.
+    The version attributes come from PackageVersion directly, not from Version: a consumer that builds this project
+    through a ProjectReference with -p:Version=X (bam.maui's pack does) overrides Version for every project in the
+    build, and would otherwise restamp this assembly as X. AssemblyVersion and FileVersion are the release part
+    ("3.1.0" from "3.1.0-preview.2") plus ".0"; InformationalVersion is the whole package version, and SourceLink adds
+    "+<commit>". PackageVersion is also embedded as AssemblyMetadata, so a test can compare against the number the
+    package carries rather than against another attribute derived the same way.
+  -->
+  <PropertyGroup>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <BamReleaseVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(PackageVersion)', '[-+].*$', ''))</BamReleaseVersion>
+    <AssemblyVersion>$(BamReleaseVersion).0</AssemblyVersion>
+    <FileVersion>$(BamReleaseVersion).0</FileVersion>
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="PackageVersion" Value="$(PackageVersion)" />
+  </ItemGroup>
+</Project>
