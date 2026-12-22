@@ -96,7 +96,8 @@ while read -r id range; do
     problem "dependency $id $wanted isn't on nuget.org: publish it first"
     continue
   fi
-  # bam.base has no ProjectReferences today; a bam.* dependency would come from a sibling checkout (../<id>).
+  # bam.base has no ProjectReferences today, so this loop doesn't run. If one is ever added, the workflow must also
+  # check that sibling out at ../<id>; until then a bam.* dependency fails here (closed), with "no checkout".
   published=$(curl -fsS "https://api.nuget.org/v3-flatcontainer/$lower/$wanted/$lower.nuspec" 2>/dev/null \
     | grep -o '<repository [^>]*commit="[0-9a-f]*"' | sed 's/.*commit="\([0-9a-f]*\)"/\1/')
   built=$(git -C "../$id" rev-parse HEAD 2>/dev/null || true)

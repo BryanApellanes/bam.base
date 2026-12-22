@@ -12,7 +12,8 @@
 # run in the job that can get a nuget.org key. Only the pinned checkout, cache and login actions do, and the cache's
 # tar extraction is trusted for the hand-off directory alone, so keep its path exactly that.
 # A failed publish can be re-run on its own: the restore falls back to this run's earlier attempt, and the hash check
-# still applies.
+# still applies. The cache entry is evicted after 7 days without access, so an approval later than that misses it;
+# re-run all jobs then (pack packs the same tag again and logs a new hash).
 # The push uses nuget.org trusted publishing: the job trades GitHub's OIDC token for a short-lived API key, so no key
 # is stored anywhere. nuget.org issues one only for the policy the owner set up (this repository, this workflow file,
 # the nuget environment).
@@ -21,6 +22,14 @@ name: nuget
 on:
   push:
     tags: [ "base-v*" ]
+  # A PR that touches the pack runs pack alone (read-only token, no secrets, nothing saved or pushed), so the Ubuntu
+  # pack is exercised before a merge and keeps working between releases.
+  pull_request:
+    branches: [ bam_base ]
+    paths:
+      - ".github/workflows/nuget.yml"
+      - "build/pack-nuget.sh"
+      - "bam.base/bam.base.csproj"
   workflow_dispatch:
 
 permissions:
@@ -36,8 +45,8 @@ env:
 
 jobs:
   pack:
-    # Packs and checks, with no secrets and a read-only token. On a tag the checks are strict; a dry run reports a
-    # tag or bamtk mismatch, and a missing bam.* dependency, as a warning.
+    # Packs and checks, with no secrets and a read-only token. On a tag the checks are strict; a dry run or a PR
+    # reports a bamtk mismatch, and a missing bam.* dependency, as a warning.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -59,19 +68,27 @@ jobs:
 
       - name: Refuse a commit bamtk doesn't record
         shell: bash
+        env:
+          # Read-only, and pack runs only this repository's own code. Authenticated, the lookup isn't held to the
+          # anonymous 60 requests an hour per runner IP.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # bam.maui's pack checks that the bam.base on nuget.org was built from the commit bamtk records, so publish
           # only that commit. bamtk is public; its gitlink is read without a checkout.
-          recorded=$(curl -fsS "https://api.github.com/repos/BryanApellanes/bamtk/contents/submodules/bam.base?ref=bamtk" \
-            | sed -n 's/.*"sha": *"\([0-9a-f]\{40\}\)".*/\1/p' | head -1)
+          # A tag fails on any doubt; a dry run or a PR only warns.
+          complain() { if [ "$GITHUB_EVENT_NAME" = "push" ]; then echo "::error::$1"; exit 1; fi; echo "::warning::$1"; exit 0; }
+          if ! body=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/BryanApellanes/bamtk/contents/submodules/bam.base?ref=bamtk" 2>&1); then
+            complain "couldn't read bamtk's bam.base pointer ($body); re-run when the GitHub API answers"
+          fi
+          recorded=$(printf '%s' "$body" | sed -n 's/.*"sha": *"\([0-9a-f]\{40\}\)".*/\1/p' | head -1)
+          [ -n "$recorded" ] || complain "bamtk's contents API answered without a commit for submodules/bam.base; re-run, or check the path"
           if [ "$recorded" = "$GITHUB_SHA" ]; then echo "bamtk records $recorded"; exit 0; fi
-          message="bamtk records bam.base at ${recorded:-(unreadable)}, not $GITHUB_SHA: merge, let repo-ci advance the pointer, then tag that commit"
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then echo "::error::$message"; exit 1; fi
-          echo "::warning::$message"
+          complain "bamtk records bam.base at $recorded, not $GITHUB_SHA: merge, let repo-ci advance the pointer, then tag that commit"
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
 
