@@ -6,13 +6,17 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Bam</RootNamespace>
     <PackageId>bam.base</PackageId>
-    <Version>2.0.0</Version>
     <Authors>Bryan Apellanes</Authors>
     <Company>Three Headz</Company>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- The SDK writes the version attributes (bam.base#82); AssemblyInfo.cs keeps copyright, trademark, culture and
+         InternalsVisibleTo, so the SDK's copyright attribute is off. -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Description>Base of the Bam Framework</Description>
     <PackageVersion>3.0.0</PackageVersion>
+    <!-- One number to bump: the assembly and file versions follow PackageVersion (bam.base#82). -->
+    <Version>$(PackageVersion)</Version>
     <IntermediatePackDir>$(MSBuildProjectDirectory)/obj/pack/$(Configuration)/$(MSBuildThisFileName)/</IntermediatePackDir>
     <PublishDir>$(IntermediatePackDir)$(TargetFramework)/</PublishDir>
     <NuspecProperties>publishDir=$([MSBuild]::NormalizeDirectory($(IntermediatePackDir)))</NuspecProperties>
