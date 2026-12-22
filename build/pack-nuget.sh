@@ -10,8 +10,7 @@
 # (none today) is on nuget.org at the version it asks for, owned by the expected account (BAM_NUGET_OWNER, default
 # bryanapellanes), and built from the commit this package compiled against.
 # --allow-missing-dependencies turns a missing or mismatched dependency into a warning, for a dry run. A dependency
-# owned by another account is an error either way. Extra arguments go to dotnet pack (a local run passes
-# -p:OutputPath=<private dir> so it doesn't write into the shared ~/.bam/build, bamtk#330).
+# owned by another account is an error either way. Any further arguments go to dotnet pack.
 set -uo pipefail
 
 out="${1:-}"
