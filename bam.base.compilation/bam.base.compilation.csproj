@@ -6,13 +6,13 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Bam</RootNamespace>
     <PackageId>bam.base.compilation</PackageId>
-    <Version>2.0.0</Version>
     <Authors>Bryan Apellanes</Authors>
     <Company>Three Headz</Company>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Description>Runtime C# compilation (Roslyn) for the Bam Framework, split from bam.base so bam.base carries no compiler</Description>
     <PackageVersion>3.0.0</PackageVersion>
+    <!-- One number to bump: PackageVersion. Version follows it; build/Version.props stamps the assembly from it. -->
+    <Version>$(PackageVersion)</Version>
     <IntermediatePackDir>$(MSBuildProjectDirectory)/obj/pack/$(Configuration)/$(MSBuildThisFileName)/</IntermediatePackDir>
     <PublishDir>$(IntermediatePackDir)$(TargetFramework)/</PublishDir>
     <NuspecProperties>publishDir=$([MSBuild]::NormalizeDirectory($(IntermediatePackDir)))</NuspecProperties>
@@ -26,5 +26,8 @@
   <ItemGroup>
     <ProjectReference Include="..\bam.base\bam.base.csproj" />
   </ItemGroup>
+
+  <!-- After PackageVersion: the assembly version follows it, whatever -p:Version a consumer passes (bam.base#82). -->
+  <Import Project="..\build\Version.props" />
 
 </Project>
