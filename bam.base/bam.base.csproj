@@ -13,6 +13,14 @@
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Description>Base of the Bam Framework</Description>
     <PackageVersion>3.0.0</PackageVersion>
+    <!-- nuget.org metadata (bam.base#78). The nuspec records the commit it was built from; bam.maui's pack refuses a
+         bam.base that doesn't name the commit bamtk records. -->
+    <RepositoryUrl>https://github.com/BryanApellanes/bam.base</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageProjectUrl>https://github.com/BryanApellanes/bam.base</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <IntermediatePackDir Condition=" '$(OS)' == 'Windows_NT' ">$(HOMEDRIVE)$(HOMEPATH)/.bam/build/pack/$(Configuration)/$(MSBuildThisFileName)/</IntermediatePackDir>
     <IntermediatePackDir Condition=" '$(OS)' == 'UNIX' ">$(HOME)/.bam/build/pack/$(Configuration)/$(MSBuildThisFileName)/</IntermediatePackDir>
     <PublishDir>$(IntermediatePackDir)$(TargetFramework)/</PublishDir>
@@ -31,6 +39,10 @@
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="YUICompressor.NET" Version="3.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
