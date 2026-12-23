@@ -24,7 +24,7 @@ It also embeds smaller, self-contained sub-projects: `bam.base.transformers` (by
 
 ## Dependencies
 
-**Package References:** `Microsoft.Extensions.Configuration.Abstractions`, `Newtonsoft.Json`, `System.CodeDom`, `System.Configuration.ConfigurationManager`, `YamlDotNet`, `YUICompressor.NET`.
+**Package References:** `Microsoft.Extensions.Configuration.Abstractions`, `Newtonsoft.Json`, `System.Configuration.ConfigurationManager`, `YamlDotNet`.
 
 **Target Framework:** net10.0, packaged as the `bam.base` NuGet package (Three Headz).
 

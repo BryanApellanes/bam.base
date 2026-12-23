@@ -47,13 +47,12 @@ The library also offers extensive extension methods on `object`, `string`, `byte
 
 | Package | Version |
 |---|---|
-| Microsoft.CodeAnalysis | 5.0.0 |
 | Microsoft.Extensions.Configuration.Abstractions | 10.0.1 |
 | Newtonsoft.Json | 13.0.4 |
-| System.CodeDom | 10.0.1 |
 | System.Configuration.ConfigurationManager | 10.0.1 |
-| YamlDotNet | 16.3.0 |
-| YUICompressor.NET | 3.1.0 |
+| YamlDotNet | 18.1.2 |
+
+Roslyn (`Microsoft.CodeAnalysis`) lives in `bam.base.compilation` (bam.base#64). YUICompressor.NET and System.CodeDom left in 3.1.0 (bam.base#79): bam.data and bam.javascript reference YUICompressor.NET themselves.
 
 ### Project References
 
