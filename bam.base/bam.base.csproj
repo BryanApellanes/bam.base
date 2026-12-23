@@ -13,7 +13,7 @@
     <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <Description>Base of the Bam Framework</Description>
-    <PackageVersion>3.0.0</PackageVersion>
+    <PackageVersion>3.1.0</PackageVersion>
     <!-- One number to bump: PackageVersion. Version follows it; build/Version.props stamps the assembly from it. -->
     <Version>$(PackageVersion)</Version>
     <!-- nuget.org metadata (bam.base#78). The nuspec records the commit it was built from; bam.maui's pack refuses a
@@ -33,10 +33,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="System.CodeDom" Version="10.0.1" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.1" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
-    <PackageReference Include="YUICompressor.NET" Version="3.1.0" />
   </ItemGroup>
 
   <ItemGroup>
