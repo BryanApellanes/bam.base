@@ -274,6 +274,17 @@ namespace Bam.Logging
         /// <summary>The number of events dropped because the queue was full.</summary>
         public long DroppedEventCount => Interlocked.Read(ref _droppedEventCount);
 
+        long _failedCommitCount;
+
+        /// <summary>
+        /// The number of events whose <see cref="CommitLogEvent"/> threw (bam.logging#21), such as a text file on a full or
+        /// read-only volume, including the dropped-events summary. The commit thread keeps going past each one, so the entry
+        /// is lost; bam.logging's bridge publishes this as a counter. A logger whose <see cref="CommitLogEvent"/> only
+        /// buffers and sends later (a remote logger) doesn't throw when its store is unreachable, and reports those losses
+        /// itself.
+        /// </summary>
+        public long FailedCommitCount => Interlocked.Read(ref _failedCommitCount);
+
         int _pendingEventCount;
 
         /// <summary>The number of events queued and not yet taken by the commit thread.</summary>
@@ -352,6 +363,7 @@ namespace Bam.Logging
                                     // One event the sink refused must not abandon the rest of the pass: the events
                                     // behind it would sit in the queue with no signal pending until something else
                                     // logged, and BlockUntilEventQueueIsEmpty would wait on them forever.
+                                    Interlocked.Increment(ref _failedCommitCount);
                                     Trace.WriteLine($"Exception committing a log event: {ex.Message}");
                                 }
                             }
@@ -396,14 +408,23 @@ namespace Bam.Logging
             }
             LogEventType severity = (int)LogEventType.Warning > (int)Verbosity ? (LogEventType)(int)Verbosity : LogEventType.Warning;
             DateTime since = firstTicks == 0 ? DateTime.UtcNow : new DateTime(firstTicks, DateTimeKind.Utc);
-            CommitLogEvent(CreateLogEvent(
-                DroppedEventsSummarySignature,
-                UserUtil.GetCurrentUser(true),
-                "Application",
-                severity,
-                null!,
-                dropped.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                since.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            try
+            {
+                CommitLogEvent(CreateLogEvent(
+                    DroppedEventsSummarySignature,
+                    UserUtil.GetCurrentUser(true),
+                    "Application",
+                    severity,
+                    null!,
+                    dropped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    since.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            catch (Exception ex)
+            {
+                // The summary is an event too: a sink that refuses it is a failed commit like any other (bam.logging#21).
+                Interlocked.Increment(ref _failedCommitCount);
+                Trace.WriteLine($"Exception committing the dropped-events summary: {ex.Message}");
+            }
         }
 
         int _commitPassInFlight;

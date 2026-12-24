@@ -175,6 +175,123 @@ public class LoggerDrainShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void CountEachFailedCommitAndKeepCommittingTheRest()
+    {
+        // Every pass sleeps CommitCycleDelay before committing, so an event committed in the same pass as the refused one
+        // lands right after it, while one left for a later pass lands at least a full delay later.
+        After.Setup(reg => reg.Set(new FlakyLogger { CommitCycleDelay = 500 }))
+        .When<FlakyLogger>("queues a refused event ahead of a good one, twice, in separate passes", (logger, reg) =>
+        {
+            long before = logger.FailedCommitCount;
+            logger.AddEntry("fail first pass", LogEventType.Warning);
+            logger.AddEntry("good after the failure", LogEventType.Warning);
+            logger.BlockUntilEventQueueIsEmpty();
+            long afterFirst = logger.FailedCommitCount;
+            logger.AddEntry("fail second pass", LogEventType.Warning);
+            logger.AddEntry("good again", LogEventType.Warning);
+            logger.BlockUntilEventQueueIsEmpty();
+            FailedCommitOutcome outcome = new FailedCommitOutcome(before, afterFirst, logger.FailedCommitCount, string.Join("|", logger.Committed()), logger.LongestGapAfterARefusal());
+            logger.StopLoggingThread();
+            return outcome;
+        })
+        .TheTest
+        .ShouldPass<FailedCommitOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("a new logger has no failed commits, got " + outcome.Before, outcome.Before == 0);
+            because.ItsTrue("the refused event is counted, got " + outcome.AfterFirst, outcome.AfterFirst == 1);
+            because.ItsTrue("and so is one in a later pass, got " + outcome.AfterSecond, outcome.AfterSecond == 2);
+            because.ItsTrue("the event behind each refused one still commits, got " + outcome.Committed,
+                outcome.Committed == "good after the failure|good again");
+            because.ItsTrue($"in the same pass as the refusal: {outcome.LongestGapMilliseconds} ms after it, well under the 500 ms a later pass would take",
+                outcome.LongestGapMilliseconds < 250);
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    [UnitTest]
+    public void CountARefusedDropSummaryAsAFailedCommit()
+    {
+        After.Setup(reg => reg.Set(new FlakyLogger { MaxQueueLength = 2, RefuseDropSummary = true }))
+        .When<FlakyLogger>("overflows a two-slot queue behind a sink that refuses the drop summary", (logger, reg) =>
+        {
+            for (int index = 0; index < 5; index++)
+            {
+                logger.AddEntry("good " + index, LogEventType.Warning);
+            }
+            logger.BlockUntilEventQueueIsEmpty();
+            SummaryOutcome outcome = new SummaryOutcome(logger.DroppedEventCount, logger.FailedCommitCount, string.Join("|", logger.Committed()));
+            logger.StopLoggingThread();
+            return outcome;
+        })
+        .TheTest
+        .ShouldPass<SummaryOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("three events are dropped, got " + outcome.Dropped, outcome.Dropped == 3);
+            because.ItsTrue("the refused summary is counted as a failed commit, got " + outcome.Failed, outcome.Failed == 1);
+            because.ItsTrue("the two queued events commit, got " + outcome.Committed, outcome.Committed == "good 0|good 1");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    /// <summary>A logger whose sink refuses every event whose message starts with "fail" and records the rest.</summary>
+    public sealed class FlakyLogger : Logger
+    {
+        private readonly List<string> _committed = new List<string>();
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly List<long> _gapsAfterRefusal = new List<long>();
+        private long _lastRefusalMilliseconds = -1;
+
+        /// <summary>Creates the logger with a commit delay long enough for each pair to queue up behind one signal.</summary>
+        public FlakyLogger()
+        {
+            CommitCycleDelay = 100;
+        }
+
+        /// <summary>Whether the sink also refuses the dropped-events summary.</summary>
+        public bool RefuseDropSummary { get; init; }
+
+        /// <summary>The longest time between a refused event and the next commit, in milliseconds; -1 if none followed one.</summary>
+        public long LongestGapAfterARefusal()
+        {
+            lock (_committed)
+            {
+                return _gapsAfterRefusal.Count == 0 ? -1 : _gapsAfterRefusal.Max();
+            }
+        }
+
+        /// <summary>The messages committed, in order.</summary>
+        public List<string> Committed()
+        {
+            lock (_committed)
+            {
+                return new List<string>(_committed);
+            }
+        }
+
+        /// <inheritdoc />
+        public override void CommitLogEvent(LogEvent logEvent)
+        {
+            string message = logEvent.MessageSignature ?? string.Empty;
+            if (message.StartsWith("fail", StringComparison.Ordinal) || (RefuseDropSummary && message == DroppedEventsSummarySignature))
+            {
+                Interlocked.Exchange(ref _lastRefusalMilliseconds, _clock.ElapsedMilliseconds);
+                throw new IOException("the log volume is full");
+            }
+            lock (_committed)
+            {
+                _committed.Add(message);
+                long refusedAt = Interlocked.Exchange(ref _lastRefusalMilliseconds, -1);
+                if (refusedAt >= 0)
+                {
+                    _gapsAfterRefusal.Add(_clock.ElapsedMilliseconds - refusedAt);
+                }
+            }
+        }
+    }
+
     /// <summary>A logger whose sink throws on every event and counts the attempts.</summary>
     public sealed class FailingLogger : Logger
     {
@@ -245,6 +362,10 @@ public class LoggerDrainShould : UnitTestMenuContainer
     }
 
     private sealed record DrainOutcome(int CommittedOnReturn);
+
+    private sealed record SummaryOutcome(long Dropped, long Failed, string Committed);
+
+    private sealed record FailedCommitOutcome(long Before, long AfterFirst, long AfterSecond, string Committed, long LongestGapMilliseconds);
 
     private sealed record FailingSinkOutcome(bool Returned, long Pending, int Attempts, bool ReturnedAgain, int AttemptsAfter);
 
