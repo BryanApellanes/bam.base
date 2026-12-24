@@ -175,6 +175,72 @@ public class LoggerDrainShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void CountEachFailedCommitAndKeepCommittingTheRest()
+    {
+        After.Setup(reg => reg.Set(new FlakyLogger()))
+        .When<FlakyLogger>("queues a refused event ahead of a good one, twice, in separate passes", (logger, reg) =>
+        {
+            long before = logger.FailedCommitCount;
+            logger.AddEntry("fail first pass", LogEventType.Warning);
+            logger.AddEntry("good after the failure", LogEventType.Warning);
+            logger.BlockUntilEventQueueIsEmpty();
+            long afterFirst = logger.FailedCommitCount;
+            logger.AddEntry("fail second pass", LogEventType.Warning);
+            logger.AddEntry("good again", LogEventType.Warning);
+            logger.BlockUntilEventQueueIsEmpty();
+            FailedCommitOutcome outcome = new FailedCommitOutcome(before, afterFirst, logger.FailedCommitCount, string.Join("|", logger.Committed()));
+            logger.StopLoggingThread();
+            return outcome;
+        })
+        .TheTest
+        .ShouldPass<FailedCommitOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("a new logger has no failed commits, got " + outcome.Before, outcome.Before == 0);
+            because.ItsTrue("the refused event is counted, got " + outcome.AfterFirst, outcome.AfterFirst == 1);
+            because.ItsTrue("and so is one in a later pass, got " + outcome.AfterSecond, outcome.AfterSecond == 2);
+            because.ItsTrue("the event behind each refused one still commits in the same pass, got " + outcome.Committed,
+                outcome.Committed == "good after the failure|good again");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
+    /// <summary>A logger whose sink refuses every event whose message starts with "fail" and records the rest.</summary>
+    public sealed class FlakyLogger : Logger
+    {
+        private readonly List<string> _committed = new List<string>();
+
+        /// <summary>Creates the logger with a commit delay long enough for each pair to queue up behind one signal.</summary>
+        public FlakyLogger()
+        {
+            CommitCycleDelay = 100;
+        }
+
+        /// <summary>The messages committed, in order.</summary>
+        public List<string> Committed()
+        {
+            lock (_committed)
+            {
+                return new List<string>(_committed);
+            }
+        }
+
+        /// <inheritdoc />
+        public override void CommitLogEvent(LogEvent logEvent)
+        {
+            string message = logEvent.MessageSignature ?? string.Empty;
+            if (message.StartsWith("fail", StringComparison.Ordinal))
+            {
+                throw new IOException("the log volume is full");
+            }
+            lock (_committed)
+            {
+                _committed.Add(message);
+            }
+        }
+    }
+
     /// <summary>A logger whose sink throws on every event and counts the attempts.</summary>
     public sealed class FailingLogger : Logger
     {
@@ -245,6 +311,8 @@ public class LoggerDrainShould : UnitTestMenuContainer
     }
 
     private sealed record DrainOutcome(int CommittedOnReturn);
+
+    private sealed record FailedCommitOutcome(long Before, long AfterFirst, long AfterSecond, string Committed);
 
     private sealed record FailingSinkOutcome(bool Returned, long Pending, int Attempts, bool ReturnedAgain, int AttemptsAfter);
 

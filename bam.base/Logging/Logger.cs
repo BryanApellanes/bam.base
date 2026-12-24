@@ -274,6 +274,15 @@ namespace Bam.Logging
         /// <summary>The number of events dropped because the queue was full.</summary>
         public long DroppedEventCount => Interlocked.Read(ref _droppedEventCount);
 
+        long _failedCommitCount;
+
+        /// <summary>
+        /// The number of events whose <see cref="CommitLogEvent"/> threw (bam.logging#21): a full or read-only log volume,
+        /// an unreachable sink. The commit thread keeps going past each one, so this is the only signal a host has that
+        /// entries are being lost; bam.logging's bridge publishes it as a counter.
+        /// </summary>
+        public long FailedCommitCount => Interlocked.Read(ref _failedCommitCount);
+
         int _pendingEventCount;
 
         /// <summary>The number of events queued and not yet taken by the commit thread.</summary>
@@ -352,6 +361,7 @@ namespace Bam.Logging
                                     // One event the sink refused must not abandon the rest of the pass: the events
                                     // behind it would sit in the queue with no signal pending until something else
                                     // logged, and BlockUntilEventQueueIsEmpty would wait on them forever.
+                                    Interlocked.Increment(ref _failedCommitCount);
                                     Trace.WriteLine($"Exception committing a log event: {ex.Message}");
                                 }
                             }
