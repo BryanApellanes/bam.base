@@ -277,9 +277,11 @@ namespace Bam.Logging
         long _failedCommitCount;
 
         /// <summary>
-        /// The number of events whose <see cref="CommitLogEvent"/> threw (bam.logging#21): a full or read-only log volume,
-        /// an unreachable sink. The commit thread keeps going past each one, so this is the only signal a host has that
-        /// entries are being lost; bam.logging's bridge publishes it as a counter.
+        /// The number of events whose <see cref="CommitLogEvent"/> threw (bam.logging#21), such as a text file on a full or
+        /// read-only volume, including the dropped-events summary. The commit thread keeps going past each one, so the entry
+        /// is lost; bam.logging's bridge publishes this as a counter. A logger whose <see cref="CommitLogEvent"/> only
+        /// buffers and sends later (a remote logger) doesn't throw when its store is unreachable, and reports those losses
+        /// itself.
         /// </summary>
         public long FailedCommitCount => Interlocked.Read(ref _failedCommitCount);
 
