@@ -178,7 +178,9 @@ public class LoggerDrainShould : UnitTestMenuContainer
     [UnitTest]
     public void CountEachFailedCommitAndKeepCommittingTheRest()
     {
-        After.Setup(reg => reg.Set(new FlakyLogger()))
+        // Every pass sleeps CommitCycleDelay before committing, so an event committed in the same pass as the refused one
+        // lands right after it, while one left for a later pass lands at least a full delay later.
+        After.Setup(reg => reg.Set(new FlakyLogger { CommitCycleDelay = 500 }))
         .When<FlakyLogger>("queues a refused event ahead of a good one, twice, in separate passes", (logger, reg) =>
         {
             long before = logger.FailedCommitCount;
@@ -189,7 +191,7 @@ public class LoggerDrainShould : UnitTestMenuContainer
             logger.AddEntry("fail second pass", LogEventType.Warning);
             logger.AddEntry("good again", LogEventType.Warning);
             logger.BlockUntilEventQueueIsEmpty();
-            FailedCommitOutcome outcome = new FailedCommitOutcome(before, afterFirst, logger.FailedCommitCount, string.Join("|", logger.Committed()));
+            FailedCommitOutcome outcome = new FailedCommitOutcome(before, afterFirst, logger.FailedCommitCount, string.Join("|", logger.Committed()), logger.LongestGapAfterARefusal());
             logger.StopLoggingThread();
             return outcome;
         })
@@ -199,8 +201,10 @@ public class LoggerDrainShould : UnitTestMenuContainer
             because.ItsTrue("a new logger has no failed commits, got " + outcome.Before, outcome.Before == 0);
             because.ItsTrue("the refused event is counted, got " + outcome.AfterFirst, outcome.AfterFirst == 1);
             because.ItsTrue("and so is one in a later pass, got " + outcome.AfterSecond, outcome.AfterSecond == 2);
-            because.ItsTrue("the event behind each refused one still commits in the same pass, got " + outcome.Committed,
+            because.ItsTrue("the event behind each refused one still commits, got " + outcome.Committed,
                 outcome.Committed == "good after the failure|good again");
+            because.ItsTrue($"in the same pass as the refusal: {outcome.LongestGapMilliseconds} ms after it, well under the 500 ms a later pass would take",
+                outcome.LongestGapMilliseconds < 250);
         })
         .SoBeHappy()
         .UnlessItFailed();
@@ -236,6 +240,9 @@ public class LoggerDrainShould : UnitTestMenuContainer
     public sealed class FlakyLogger : Logger
     {
         private readonly List<string> _committed = new List<string>();
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly List<long> _gapsAfterRefusal = new List<long>();
+        private long _lastRefusalMilliseconds = -1;
 
         /// <summary>Creates the logger with a commit delay long enough for each pair to queue up behind one signal.</summary>
         public FlakyLogger()
@@ -245,6 +252,15 @@ public class LoggerDrainShould : UnitTestMenuContainer
 
         /// <summary>Whether the sink also refuses the dropped-events summary.</summary>
         public bool RefuseDropSummary { get; init; }
+
+        /// <summary>The longest time between a refused event and the next commit, in milliseconds; -1 if none followed one.</summary>
+        public long LongestGapAfterARefusal()
+        {
+            lock (_committed)
+            {
+                return _gapsAfterRefusal.Count == 0 ? -1 : _gapsAfterRefusal.Max();
+            }
+        }
 
         /// <summary>The messages committed, in order.</summary>
         public List<string> Committed()
@@ -261,11 +277,17 @@ public class LoggerDrainShould : UnitTestMenuContainer
             string message = logEvent.MessageSignature ?? string.Empty;
             if (message.StartsWith("fail", StringComparison.Ordinal) || (RefuseDropSummary && message == DroppedEventsSummarySignature))
             {
+                Interlocked.Exchange(ref _lastRefusalMilliseconds, _clock.ElapsedMilliseconds);
                 throw new IOException("the log volume is full");
             }
             lock (_committed)
             {
                 _committed.Add(message);
+                long refusedAt = Interlocked.Exchange(ref _lastRefusalMilliseconds, -1);
+                if (refusedAt >= 0)
+                {
+                    _gapsAfterRefusal.Add(_clock.ElapsedMilliseconds - refusedAt);
+                }
             }
         }
     }
@@ -343,7 +365,7 @@ public class LoggerDrainShould : UnitTestMenuContainer
 
     private sealed record SummaryOutcome(long Dropped, long Failed, string Committed);
 
-    private sealed record FailedCommitOutcome(long Before, long AfterFirst, long AfterSecond, string Committed);
+    private sealed record FailedCommitOutcome(long Before, long AfterFirst, long AfterSecond, string Committed, long LongestGapMilliseconds);
 
     private sealed record FailingSinkOutcome(bool Returned, long Pending, int Attempts, bool ReturnedAgain, int AttemptsAfter);
 
