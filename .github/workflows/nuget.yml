@@ -115,19 +115,19 @@ jobs:
         run: |
           set -euo pipefail
           # Hash from stdin: GNU sha256sum escapes its output (a leading backslash) when the path has backslashes (bam.maui#58).
-          sha=$(sha256sum < "$RUNNER_TEMP/nuget/bam.base.$VERSION.nupkg" | cut -d' ' -f1)
+          sha=$(sha256sum < "$RUNNER_TEMP/nuget/BamToolkit.Base.$VERSION.nupkg" | cut -d' ' -f1)
           [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256 '$sha' isn't 64 hex digits"; exit 1; }
-          echo "bam.base.$VERSION.nupkg sha256 $sha"
+          echo "BamToolkit.Base.$VERSION.nupkg sha256 $sha"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/handoff"
-          cp "$RUNNER_TEMP/nuget/bam.base.$VERSION.nupkg" "$RUNNER_TEMP/handoff/"
+          cp "$RUNNER_TEMP/nuget/BamToolkit.Base.$VERSION.nupkg" "$RUNNER_TEMP/handoff/"
 
       - name: Hand the package to publish
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/handoff
-          key: nuget-bam.base-${{ github.run_id }}-${{ github.run_attempt }}
+          key: nuget-BamToolkit.Base-${{ github.run_id }}-${{ github.run_attempt }}
 
   publish:
     # Tag pushes only, never a dispatch, after pack passes. The nuget environment accepts base-v* tags only, and the
@@ -158,8 +158,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/handoff
-          key: nuget-bam.base-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: nuget-bam.base-${{ github.run_id }}-
+          key: nuget-BamToolkit.Base-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nuget-BamToolkit.Base-${{ github.run_id }}-
           fail-on-cache-miss: true
 
       - name: Refuse anything but that package
@@ -172,8 +172,8 @@ jobs:
           # pack checked that the tag equals PackageVersion; check it again against what pack built.
           v="${GITHUB_REF_NAME#base-v}"
           [ "$v" = "$PACKED_VERSION" ] || { echo "::error::the tag says $v but pack built $PACKED_VERSION"; exit 1; }
-          package="$RUNNER_TEMP/handoff/bam.base.$v.nupkg"
-          [ "$(ls "$RUNNER_TEMP/handoff")" = "bam.base.$v.nupkg" ] || { echo "::error::the hand-off holds: $(ls "$RUNNER_TEMP/handoff")"; exit 1; }
+          package="$RUNNER_TEMP/handoff/BamToolkit.Base.$v.nupkg"
+          [ "$(ls "$RUNNER_TEMP/handoff")" = "BamToolkit.Base.$v.nupkg" ] || { echo "::error::the hand-off holds: $(ls "$RUNNER_TEMP/handoff")"; exit 1; }
           [[ "$PACKED_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::pack's sha256 '$PACKED_SHA256' isn't 64 hex digits"; exit 1; }
           sha=$(sha256sum < "$package" | cut -d' ' -f1)
           [ "$sha" = "$PACKED_SHA256" ] || { echo "::error::$package has sha256 $sha, not the $PACKED_SHA256 pack checked"; exit 1; }
@@ -195,4 +195,4 @@ jobs:
           set -euo pipefail
           # The runner's own .NET is enough to push; nothing is built here.
           dotnet nuget push "$PACKAGE" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
-          echo "Pushed bam.base $VERSION: https://www.nuget.org/packages/bam.base/$VERSION"
+          echo "Pushed BamToolkit.Base $VERSION: https://www.nuget.org/packages/BamToolkit.Base/$VERSION"

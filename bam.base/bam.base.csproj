@@ -5,7 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Bam</RootNamespace>
-    <PackageId>bam.base</PackageId>
+    <!-- nuget.org IDs use the BamToolkit. prefix the owner chose (Bam. can't be reserved; reserving BamToolkit. was requested 2026-12-24); the namespace stays Bam. -->
+    <PackageId>BamToolkit.Base</PackageId>
     <Authors>Bryan Apellanes</Authors>
     <Company>Three Headz</Company>
     <!-- build/Version.props turns on GenerateAssemblyInfo for the version attributes (bam.base#82); AssemblyInfo.cs
