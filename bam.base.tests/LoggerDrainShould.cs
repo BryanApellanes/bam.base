@@ -206,6 +206,32 @@ public class LoggerDrainShould : UnitTestMenuContainer
         .UnlessItFailed();
     }
 
+    [UnitTest]
+    public void CountARefusedDropSummaryAsAFailedCommit()
+    {
+        After.Setup(reg => reg.Set(new FlakyLogger { MaxQueueLength = 2, RefuseDropSummary = true }))
+        .When<FlakyLogger>("overflows a two-slot queue behind a sink that refuses the drop summary", (logger, reg) =>
+        {
+            for (int index = 0; index < 5; index++)
+            {
+                logger.AddEntry("good " + index, LogEventType.Warning);
+            }
+            logger.BlockUntilEventQueueIsEmpty();
+            SummaryOutcome outcome = new SummaryOutcome(logger.DroppedEventCount, logger.FailedCommitCount, string.Join("|", logger.Committed()));
+            logger.StopLoggingThread();
+            return outcome;
+        })
+        .TheTest
+        .ShouldPass<SummaryOutcome>((because, outcome) =>
+        {
+            because.ItsTrue("three events are dropped, got " + outcome.Dropped, outcome.Dropped == 3);
+            because.ItsTrue("the refused summary is counted as a failed commit, got " + outcome.Failed, outcome.Failed == 1);
+            because.ItsTrue("the two queued events commit, got " + outcome.Committed, outcome.Committed == "good 0|good 1");
+        })
+        .SoBeHappy()
+        .UnlessItFailed();
+    }
+
     /// <summary>A logger whose sink refuses every event whose message starts with "fail" and records the rest.</summary>
     public sealed class FlakyLogger : Logger
     {
@@ -216,6 +242,9 @@ public class LoggerDrainShould : UnitTestMenuContainer
         {
             CommitCycleDelay = 100;
         }
+
+        /// <summary>Whether the sink also refuses the dropped-events summary.</summary>
+        public bool RefuseDropSummary { get; init; }
 
         /// <summary>The messages committed, in order.</summary>
         public List<string> Committed()
@@ -230,7 +259,7 @@ public class LoggerDrainShould : UnitTestMenuContainer
         public override void CommitLogEvent(LogEvent logEvent)
         {
             string message = logEvent.MessageSignature ?? string.Empty;
-            if (message.StartsWith("fail", StringComparison.Ordinal))
+            if (message.StartsWith("fail", StringComparison.Ordinal) || (RefuseDropSummary && message == DroppedEventsSummarySignature))
             {
                 throw new IOException("the log volume is full");
             }
@@ -311,6 +340,8 @@ public class LoggerDrainShould : UnitTestMenuContainer
     }
 
     private sealed record DrainOutcome(int CommittedOnReturn);
+
+    private sealed record SummaryOutcome(long Dropped, long Failed, string Committed);
 
     private sealed record FailedCommitOutcome(long Before, long AfterFirst, long AfterSecond, string Committed);
 

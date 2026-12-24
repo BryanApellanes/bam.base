@@ -406,14 +406,23 @@ namespace Bam.Logging
             }
             LogEventType severity = (int)LogEventType.Warning > (int)Verbosity ? (LogEventType)(int)Verbosity : LogEventType.Warning;
             DateTime since = firstTicks == 0 ? DateTime.UtcNow : new DateTime(firstTicks, DateTimeKind.Utc);
-            CommitLogEvent(CreateLogEvent(
-                DroppedEventsSummarySignature,
-                UserUtil.GetCurrentUser(true),
-                "Application",
-                severity,
-                null!,
-                dropped.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                since.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            try
+            {
+                CommitLogEvent(CreateLogEvent(
+                    DroppedEventsSummarySignature,
+                    UserUtil.GetCurrentUser(true),
+                    "Application",
+                    severity,
+                    null!,
+                    dropped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    since.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            catch (Exception ex)
+            {
+                // The summary is an event too: a sink that refuses it is a failed commit like any other (bam.logging#21).
+                Interlocked.Increment(ref _failedCommitCount);
+                Trace.WriteLine($"Exception committing the dropped-events summary: {ex.Message}");
+            }
         }
 
         int _commitPassInFlight;
