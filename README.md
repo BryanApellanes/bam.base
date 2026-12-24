@@ -26,7 +26,7 @@ It also embeds smaller, self-contained sub-projects: `bam.base.transformers` (by
 
 **Package References:** `Microsoft.Extensions.Configuration.Abstractions`, `Newtonsoft.Json`, `System.Configuration.ConfigurationManager`, `YamlDotNet`.
 
-**Target Framework:** net10.0, packaged as the `BamToolkit.Base` NuGet package (Three Headz); runtime compilation ships separately as `BamToolkit.Base.Compilation`. The NuGet IDs use the reserved `BamToolkit.` prefix; the namespace is still `Bam`.
+**Target Framework:** net10.0, packaged as the `BamToolkit.Base` NuGet package (Three Headz); runtime compilation is a separate project whose package ID is `BamToolkit.Base.Compilation`, though it isn't published yet. The NuGet IDs use the `BamToolkit.` prefix; the namespace is still `Bam`.
 
 `bam.base` has no project references — it is the root of the framework's dependency graph.
 

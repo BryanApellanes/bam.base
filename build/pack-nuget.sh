@@ -23,7 +23,7 @@ if [ -z "$out" ]; then
 fi
 
 project=bam.base/bam.base.csproj
-# The nuget.org ID: the owner's reserved BamToolkit. prefix, never bam.* (someone else holds Bam.; owner 2026-12-24).
+# The nuget.org ID: the BamToolkit. prefix the owner chose, never bam.* (someone else holds Bam.; owner 2026-12-24).
 id=BamToolkit.Base
 version=$(tr -d '\r' < "$project" | sed -n 's#.*<PackageVersion>\([^<]*\)</PackageVersion>.*#\1#p' | head -1)
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]; then

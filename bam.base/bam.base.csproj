@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Bam</RootNamespace>
-    <!-- nuget.org IDs use the owner's reserved BamToolkit. prefix (Bam. can't be reserved); the namespace stays Bam. -->
+    <!-- nuget.org IDs use the BamToolkit. prefix the owner chose (Bam. can't be reserved; reserving BamToolkit. was requested 2026-12-24); the namespace stays Bam. -->
     <PackageId>BamToolkit.Base</PackageId>
     <Authors>Bryan Apellanes</Authors>
     <Company>Three Headz</Company>
