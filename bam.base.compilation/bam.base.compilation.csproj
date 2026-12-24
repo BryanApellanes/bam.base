@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Bam</RootNamespace>
-    <PackageId>bam.base.compilation</PackageId>
+    <PackageId>BamToolkit.Base.Compilation</PackageId>
     <Authors>Bryan Apellanes</Authors>
     <Company>Three Headz</Company>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

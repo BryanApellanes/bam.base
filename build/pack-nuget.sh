@@ -23,6 +23,8 @@ if [ -z "$out" ]; then
 fi
 
 project=bam.base/bam.base.csproj
+# The nuget.org ID: the owner's reserved BamToolkit. prefix, never bam.* (someone else holds Bam.; owner 2026-12-24).
+id=BamToolkit.Base
 version=$(tr -d '\r' < "$project" | sed -n 's#.*<PackageVersion>\([^<]*\)</PackageVersion>.*#\1#p' | head -1)
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]; then
   echo "::error::PackageVersion '$version' in $project isn't X.Y.Z or X.Y.Z-preview.N" >&2
@@ -45,7 +47,7 @@ if ! dotnet pack "$project" -c Release -nologo -p:GeneratePackageOnBuild=false -
   exit 1
 fi
 
-package="$out/bam.base.$version.nupkg"
+package="$out/$id.$version.nupkg"
 if [ ! -f "$package" ]; then
   echo "::error::no $package (the pack wrote: $(ls "$out" | tr '\n' ' '))" >&2
   exit 1
@@ -57,9 +59,9 @@ libs=$(printf '%s\n' "$entries" | sed -n 's#^lib/\([^/]*\)/.*#\1#p' | sort -u | 
 case " $libs" in *" net10.0 "*) ;; *) echo "::error::no lib/net10.0 in the package (it has: $libs)"; failed=1;; esac
 printf '%s\n' "$entries" | grep -qx 'README.md' || { echo "::error::the package has no README.md"; failed=1; }
 
-nuspec=$(extract "$package" bam.base.nuspec | tr -d '\r')
-if ! printf '%s\n' "$nuspec" | grep -q '<id>bam.base</id>'; then
-  echo "::error::couldn't read bam.base.nuspec from the package"
+nuspec=$(extract "$package" "$id.nuspec" | tr -d '\r')
+if ! printf '%s\n' "$nuspec" | grep -q "<id>$id</id>"; then
+  echo "::error::couldn't read $id.nuspec from the package"
   exit 1
 fi
 # bam.maui refuses a bam.base whose nuspec doesn't name the commit it was built from.
@@ -67,8 +69,8 @@ recorded=$(printf '%s\n' "$nuspec" | grep -o '<repository [^>]*commit="[0-9a-f]*
 head=$(git rev-parse HEAD)
 [ "$recorded" = "$head" ] || { echo "::error::the nuspec records commit '${recorded:-none}', not HEAD $head"; failed=1; }
 
-# Each bam.* dependency, once per id and version, as "id version".
-deps=$(printf '%s\n' "$nuspec" | grep -oi '<dependency id="bam\.[^"]*" version="[^"]*"' \
+# Each of the owner's own dependencies (BamToolkit.*, or an older bam.* ID), once per id and version, as "id version".
+deps=$(printf '%s\n' "$nuspec" | grep -oiE '<dependency id="(BamToolkit|bam)\.[^"]*" version="[^"]*"' \
   | sed 's/<dependency id="\([^"]*\)" version="\([^"]*\)"/\1 \2/' | sort -u)
 
 owner="${BAM_NUGET_OWNER:-bryanapellanes}"
